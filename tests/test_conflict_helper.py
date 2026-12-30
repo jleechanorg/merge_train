@@ -1607,6 +1607,14 @@ def test_trunk_warning_lists_up_to_ten_files(tmp_path: Path) -> None:
             "let n = (() => {}) / tools.exec_command({workdir:\"actual\"}) / 2;",
             (True, False, ["actual"]),
         ),
+        (
+            "class C { #return = 4; f(){ return this.#return / tools.exec_command({workdir:\"actual\"}) / 2; }}",
+            (True, False, ["actual"]),
+        ),
+        (
+            "class C { #await = 4; f(){ return this.#await / tools.exec_command({workdir:\"actual\"}) / 2; }}",
+            (True, False, ["actual"]),
+        ),
     ],
 )
 def test_nested_exec_workdir_skips_regex_literals_without_hiding_division_calls(
