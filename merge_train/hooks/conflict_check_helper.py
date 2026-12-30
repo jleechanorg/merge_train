@@ -452,12 +452,70 @@ def _scan_literal_exec_command_workdirs(source: str) -> tuple[bool, bool, list[s
                 break
         return index
 
+    # Slash is division after a value; only an expression-start position can
+    # introduce a regexp. Keep this a lexical scan, not a JS evaluator.
+    regex_prefixes = {
+        "", "(", "[", "{", "=", ",", ":", ";", "!", "&", "|", "?", "~",
+        "^", "%", "*", "/", "+", "-", "<", ">", "return", "throw", "case",
+        "delete", "void", "typeof", "new", "in", "instanceof", "else", "do",
+        "yield", "await", "control_close",
+    }
+    control_keywords = {"if", "while", "for", "with", "switch", "catch"}
+
+    def regex_end(index: int, previous: str) -> int | None:
+        if source[index] != "/" or previous not in regex_prefixes:
+            return None
+        index += 1
+        in_class = False
+        escaped = False
+        while index < len(source):
+            char = source[index]
+            index += 1
+            if char in "\r\n\u2028\u2029":
+                return None  # not a complete regexp literal
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == "[":
+                in_class = True
+            elif char == "]":
+                in_class = False
+            elif char == "/" and not in_class:
+                while index < len(source) and source[index].isalpha():
+                    index += 1
+                return index
+        return None
+
+    def next_token(index: int, previous: str, controls: list[bool]) -> tuple[int, str]:
+        """Advance lexical context without mistaking division for a regexp."""
+        char = source[index]
+        if char.isalnum() or char in "_$":
+            end = index + 1
+            while end < len(source) and (source[end].isalnum() or source[end] in "_$"):
+                end += 1
+            word = source[index:end]
+            if previous != "." and word in (regex_prefixes | control_keywords):
+                return end, word
+            return end, "value"
+        if source.startswith(("++", "--"), index):
+            return index + 2, "value"
+        if char == "(":
+            controls.append(previous in control_keywords)
+        elif char == ")" and controls:
+            if controls.pop():
+                return index + 1, "control_close"
+        return index + 1, char
+
     def property_value_end(index: int) -> int:
         curly = bracket = paren = 0
+        previous = ""
+        controls: list[bool] = []
         while index < len(source):
             char = source[index]
             if char in ("'", '"', "`"):
                 index = skip_quoted(index)
+                previous = "value"
                 continue
             if source.startswith("//", index):
                 newline = source.find("\n", index + 2)
@@ -466,6 +524,13 @@ def _scan_literal_exec_command_workdirs(source: str) -> tuple[bool, bool, list[s
             if source.startswith("/*", index):
                 close = source.find("*/", index + 2)
                 index = len(source) if close < 0 else close + 2
+                continue
+            if char.isspace():
+                index += 1
+                continue
+            end = regex_end(index, previous)
+            if end is not None:
+                index, previous = end, "value"
                 continue
             if char == "{":
                 curly += 1
@@ -483,7 +548,7 @@ def _scan_literal_exec_command_workdirs(source: str) -> tuple[bool, bool, list[s
                 paren -= 1
             elif char == "," and curly == bracket == paren == 0:
                 break
-            index += 1
+            index, previous = next_token(index, previous, controls)
         return index
 
     def workdir_property(object_start: int) -> tuple[bool, bool, str | None]:
@@ -558,6 +623,8 @@ def _scan_literal_exec_command_workdirs(source: str) -> tuple[bool, bool, list[s
     recognized_workdir = False
     unresolved_workdir = False
     index = 0
+    previous = ""
+    controls: list[bool] = []
     while index < len(source):
         if source[index] in ("'", '"', "`"):
             if source[index] == "`":
@@ -572,6 +639,7 @@ def _scan_literal_exec_command_workdirs(source: str) -> tuple[bool, bool, list[s
                 index = end
             else:
                 index = skip_quoted(index)
+            previous = "value"
             continue
         if source.startswith("//", index):
             newline = source.find("\n", index + 2)
@@ -580,6 +648,13 @@ def _scan_literal_exec_command_workdirs(source: str) -> tuple[bool, bool, list[s
         if source.startswith("/*", index):
             close = source.find("*/", index + 2)
             index = len(source) if close < 0 else close + 2
+            continue
+        if source[index].isspace():
+            index += 1
+            continue
+        end = regex_end(index, previous)
+        if end is not None:
+            index, previous = end, "value"
             continue
         if source.startswith("tools.exec_command", index):
             before_ok = index == 0 or not (source[index - 1].isalnum() or source[index - 1] in "_$.")
@@ -607,7 +682,7 @@ def _scan_literal_exec_command_workdirs(source: str) -> tuple[bool, bool, list[s
                         # outer hook cwd.
                         recognized_workdir = True
                         unresolved_workdir = True
-        index += 1
+        index, previous = next_token(index, previous, controls)
     return recognized_workdir, unresolved_workdir, results
 
 
