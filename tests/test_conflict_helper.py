@@ -1547,18 +1547,66 @@ def test_trunk_warning_lists_up_to_ten_files(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("source", "expected"),
     [
-        ("const re = /tools.exec_command({workdir: \"decoy\"})/g; tools.exec_command({cmd:\"edit\", workdir:\"actual\"});", (True, False, ["actual"])),
-        ("tools.exec_command({cmd: /[},)]/.source, workdir:\"actual\"});", (True, False, ["actual"])),
-        ("const re = /[\\/\"'\\[\\]]+tools.exec_command({workdir:\"decoy\"})/; tools.exec_command({workdir:\"actual\"});", (True, False, ["actual"])),
-        ("let quotient = 10 / tools.exec_command({workdir:\"actual\"}) / 2;", (True, False, ["actual"])),
-        ("let n=2; n++ / tools.exec_command({workdir:\"actual\"}) / 3;", (True, False, ["actual"])),
-        ("const re = /tools.exec_command({workdir:\"decoy\"})/;", (False, False, [])),
-        ("function f() { return /tools.exec_command({workdir:\"decoy\"})/; } tools.exec_command({workdir:\"actual\"});", (True, False, ["actual"])),
-        ("tools.exec_command({workdir: /[},)]/.source});", (True, True, [None])),
-        ("const re = /a\\/b[\\/]/i; tools.exec_command({workdir:\"actual\"});", (True, False, ["actual"])),
-        ("if (ready) /tools.exec_command({workdir:\"decoy\"})/.test(\"x\"); tools.exec_command({workdir:\"actual\"});", (True, False, ["actual"])),
-        ("let quotient = obj.return / tools.exec_command({workdir:\"actual\"}) / 2;", (True, False, ["actual"])),
-        ("tools.exec_command({cmd: value / 2, workdir:\"actual\"});", (True, False, ["actual"])),
+        (
+            "const re = /tools.exec_command({workdir: \"decoy\"})/g; tools.exec_command({cmd:\"edit\", workdir:\"actual\"});",
+            (True, False, ["actual"]),
+        ),
+        (
+            "tools.exec_command({cmd: /[},)]/.source, workdir:\"actual\"});",
+            (True, False, ["actual"]),
+        ),
+        (
+            "const re = /[\\/\"'\\[\\]]+tools.exec_command({workdir:\"decoy\"})/; tools.exec_command({workdir:\"actual\"});",
+            (True, False, ["actual"]),
+        ),
+        (
+            "let quotient = 10 / tools.exec_command({workdir:\"actual\"}) / 2;",
+            (True, False, ["actual"]),
+        ),
+        (
+            "let n=2; n++ / tools.exec_command({workdir:\"actual\"}) / 3;",
+            (True, False, ["actual"]),
+        ),
+        (
+            "const re = /tools.exec_command({workdir:\"decoy\"})/;",
+            (False, False, []),
+        ),
+        (
+            "function f() { return /tools.exec_command({workdir:\"decoy\"})/; } tools.exec_command({workdir:\"actual\"});",
+            (True, False, ["actual"]),
+        ),
+        (
+            "tools.exec_command({workdir: /[},)]/.source});",
+            (True, True, [None]),
+        ),
+        (
+            "const re = /a\\/b[\\/]/i; tools.exec_command({workdir:\"actual\"});",
+            (True, False, ["actual"]),
+        ),
+        (
+            "if (ready) /tools.exec_command({workdir:\"decoy\"})/.test(\"x\"); tools.exec_command({workdir:\"actual\"});",
+            (True, False, ["actual"]),
+        ),
+        (
+            "let quotient = obj.return / tools.exec_command({workdir:\"actual\"}) / 2;",
+            (True, False, ["actual"]),
+        ),
+        (
+            "tools.exec_command({cmd: value / 2, workdir:\"actual\"});",
+            (True, False, ["actual"]),
+        ),
+        (
+            "if (ready) {} /tools.exec_command({workdir:\"decoy\"})/.test(\"x\"); tools.exec_command({workdir:\"actual\"});",
+            (True, False, ["actual"]),
+        ),
+        (
+            "let n = ({}) / tools.exec_command({workdir:\"actual\"}) / 2;",
+            (True, False, ["actual"]),
+        ),
+        (
+            "let n = (() => {}) / tools.exec_command({workdir:\"actual\"}) / 2;",
+            (True, False, ["actual"]),
+        ),
     ],
 )
 def test_nested_exec_workdir_skips_regex_literals_without_hiding_division_calls(
