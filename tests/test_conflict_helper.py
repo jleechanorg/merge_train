@@ -1542,3 +1542,35 @@ def test_trunk_warning_lists_up_to_ten_files(tmp_path: Path) -> None:
     assert "13 files" in message, message
     assert len(_re.findall(r"\b\w+\.py\b", message)) == 10, message
     Path(f"/tmp/merge_train_cache_{repo.name}.json").unlink(missing_ok=True)
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ("const re = /tools.exec_command({workdir: \"decoy\"})/g; tools.exec_command({cmd:\"edit\", workdir:\"actual\"});", (True, False, ["actual"])),
+        ("tools.exec_command({cmd: /[},)]/.source, workdir:\"actual\"});", (True, False, ["actual"])),
+        ("const re = /[\\/\"'\\[\\]]+tools.exec_command({workdir:\"decoy\"})/; tools.exec_command({workdir:\"actual\"});", (True, False, ["actual"])),
+        ("let quotient = 10 / tools.exec_command({workdir:\"actual\"}) / 2;", (True, False, ["actual"])),
+        ("let n=2; n++ / tools.exec_command({workdir:\"actual\"}) / 3;", (True, False, ["actual"])),
+        ("const re = /tools.exec_command({workdir:\"decoy\"})/;", (False, False, [])),
+        ("function f() { return /tools.exec_command({workdir:\"decoy\"})/; } tools.exec_command({workdir:\"actual\"});", (True, False, ["actual"])),
+        ("tools.exec_command({workdir: /[},)]/.source});", (True, True, [None])),
+        ("const re = /a\\/b[\\/]/i; tools.exec_command({workdir:\"actual\"});", (True, False, ["actual"])),
+        ("if (ready) /tools.exec_command({workdir:\"decoy\"})/.test(\"x\"); tools.exec_command({workdir:\"actual\"});", (True, False, ["actual"])),
+        ("let quotient = obj.return / tools.exec_command({workdir:\"actual\"}) / 2;", (True, False, ["actual"])),
+        ("tools.exec_command({cmd: value / 2, workdir:\"actual\"});", (True, False, ["actual"])),
+    ],
+)
+def test_nested_exec_workdir_skips_regex_literals_without_hiding_division_calls(
+    source: str, expected: tuple[bool, bool, list[str | None]],
+) -> None:
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        "conflict_check_helper", _helper_path_for_test()
+    )
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    assert module._scan_literal_exec_command_workdirs(source) == expected
