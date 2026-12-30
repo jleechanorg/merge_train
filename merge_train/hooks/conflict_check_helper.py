@@ -498,7 +498,9 @@ def _scan_literal_exec_command_workdirs(source: str) -> tuple[bool, bool, list[s
             while end < len(source) and (source[end].isalnum() or source[end] in "_$"):
                 end += 1
             word = source[index:end]
-            if previous != "." and word in (regex_prefixes | control_keywords | block_prefixes):
+            if previous not in (".", "#") and word in (
+                regex_prefixes | control_keywords | block_prefixes
+            ):
                 return end, word
             return end, "value"
         if source.startswith(("++", "--"), index):
